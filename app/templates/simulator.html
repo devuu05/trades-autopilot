@@ -1,83 +1,197 @@
-{% extends "base.html" %}
-{% block title %}Simulator{% endblock %}
-{% block main %}
-<div class="simhead">
-  <div><h1>Simulator</h1><p class="quiet">Real booking and review logic, pretend phone network. No texts are sent.</p></div>
-  <div class="actions"><span id="now" class="clock"></span>
-  <button id="skip">Skip to what's next</button><button id="reset" class="plain">Start over</button></div>
-</div>
-<p id="status" class="note" role="status">Pick a customer and press "Call and get no answer".</p>
-<div class="phones">
-  <section class="phone" aria-label="Customer's phone">
-    <div class="top"><select id="customer" aria-label="Customer">{% for p, kind in customers.items() %}<option value="{{ p }}">{{ p|phone }}, {{ kind }}</option>{% endfor %}</select>
-      <div class="actions"><button id="miss">Call and get no answer</button><button id="answer" class="plain">Call, answered</button></div>
-      <div class="actions" id="asking" hidden><button id="press">Press 1</button><button id="hang" class="plain">Hang up</button></div></div>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Never lose a missed call</title>
+<link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/demo.css">
+</head>
+<body class="demo">
+<main>
+<section class="story">
+  <p class="for">Demo for <span id="biz">{{ biz.name }}</span> <button class="link" id="rename">Change name</button></p>
+  <form id="name-form" hidden><input id="name" aria-label="Business name" maxlength="60" value="{{ biz.name }}"><button>Use this name</button></form>
+  <h1>A missed call becomes a booked job</h1>
+  <ol id="steps">
+    <li>You miss a call</li>
+    <li>They pick a time</li>
+    <li>They send the details</li>
+    <li>The job gets done</li>
+    <li>You reply DONE</li>
+    <li>They're asked for a review</li>
+  </ol>
+  <p id="caption" role="status"></p>
+  <div class="actions go"><button id="next" class="big">Miss a call</button><button id="reset" class="plain">Start over</button></div>
+  <details>
+    <summary>Try other situations</summary>
+    <label>Customer <select id="customer">{% for p, kind in customers.items() %}<option value="{{ p }}">{{ p|phone }}, {{ kind|lower }}</option>{% endfor %}</select></label>
+    <div class="actions"><button id="miss" class="plain">Call, no answer</button><button id="answer" class="plain">Call, answered</button><button id="skip" class="plain">Skip ahead in time</button></div>
+    <div class="actions" id="asking" hidden><button id="press">Caller presses 1</button><button id="hang" class="plain">Caller hangs up</button></div>
+    <p class="quiet">You can also type on either phone. As the customer, try "Thursday afternoon", CHANGE or STOP. As the owner, try LIST or BLOCK FRI.</p>
+  </details>
+  <p class="quiet foot">Simulated phones, no real texts are sent. <a href="/b/{{ biz.id }}">Open the dashboard</a></p>
+</section>
+
+<section class="handset" id="p-customer" aria-label="Customer's phone">
+  <h2>Your customer's phone</h2>
+  <div class="screen">
+    <div class="status"><span class="clock"></span></div>
+    <div class="who" data-business>{{ biz.name }}</div>
     <div class="thread" id="t-customer" aria-live="polite"></div>
-    <form data-from="customer"><input aria-label="Text as customer" placeholder="Reply as the customer" autocomplete="off"><button>Send</button></form>
-  </section>
-  <section class="phone" aria-label="Owner's phone">
-    <div class="top"><strong>{{ biz.name }}, owner's cell</strong><p class="quiet">Try LIST, DONE, BLOCK FRI, or DONE 305-555-0177 Dave</p></div>
+    <form data-from="customer"><input aria-label="Text as the customer" placeholder="Text message" autocomplete="off"><button>Send</button></form>
+    <div class="call" id="call-customer" hidden><p>Calling</p><strong data-business>{{ biz.name }}</strong><p class="call-note"></p></div>
+  </div>
+</section>
+
+<section class="handset" id="p-owner" aria-label="Owner's phone">
+  <h2>Your phone</h2>
+  <div class="screen">
+    <div class="status"><span class="clock"></span></div>
+    <div class="who">Job alerts</div>
     <div class="thread" id="t-owner" aria-live="polite"></div>
-    <form data-from="owner"><input aria-label="Text as owner" placeholder="Reply as the owner" autocomplete="off"><button>Send</button></form>
-  </section>
-</div>
+    <form data-from="owner"><input aria-label="Text as the owner" placeholder="Text message" autocomplete="off"><button>Send</button></form>
+    <div class="call" id="call-owner" hidden><p>Incoming call</p><strong id="caller"></strong><p class="call-note"></p></div>
+  </div>
+</section>
+</main>
 <script>
-const $ = id => document.getElementById(id), customer = $("customer"), last = {};
-const say = text => { $("status").textContent = text; };
+const $ = id => document.getElementById(id), customer = $("customer"), drawn = {};
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const greeting = {{ greeting|tojson }};
+let state = {step: 0, messages: []}, busy = false, ringing = "", special = "";
+
+// What the presenter's button says at each point, what it does, and the line shown under the steps.
+const STORY = [
+  {go: "Miss a call", say: () => "You're on a job and the phone rings. Press the button to miss the call.", run: () => call("0", true)},
+  {go: "Customer replies 1", say: () => "The caller got a text right away with three open times, before they try the next company.", run: () => text("customer", "1")},
+  {go: "Customer sends details", say: () => "That time is now booked and nobody else can take it. You got an alert.", run: () => text("customer", "Maria Lopez, 12 Oak St, " + problem())},
+  {go: "Jump to after the job", say: () => "You have the address and the problem before you arrive.", run: () => post("/simulator/skip")},
+  {go: "Reply DONE", say: () => "The visit is over, so you're asked if the job is finished.", run: () => text("owner", "DONE " + state.job)},
+  {go: "Jump ahead 30 minutes", say: () => "That's all you do. The review request goes out by itself.", run: () => post("/simulator/skip")},
+  {go: "Show it again", say: () => "One missed call, one booked job, and one customer asked for an honest Google review.", run: reset},
+];
+function problem() {
+  const n = state.business.toLowerCase();
+  if (/hvac|air|heat|cool|furnace/.test(n)) return "AC is blowing warm air";
+  if (/electric|volt|power/.test(n)) return "half the outlets stopped working";
+  if (/roof/.test(n)) return "roof is leaking over the garage";
+  return "water heater is leaking";
+}
+
 async function post(url, data) {
   const r = await fetch(url, {method: "POST", headers: {accept: "application/json"}, body: new URLSearchParams(data || {})});
-  if (!r.ok) { say("That didn't work. Try again."); throw new Error(r.status); }
+  if (r.status === 401) { location.href = "/login"; throw new Error("signed out"); }
+  if (!r.ok) throw new Error(r.status);
   return r.json();
 }
+const text = (from, body) => post("/simulator/text", {from, customer: customer.value, body});
+
+async function call(answered, guided) {
+  special = "";
+  const screens = [$("call-customer"), $("call-owner")], note = t => screens.forEach(s => s.querySelector(".call-note").textContent = t);
+  $("caller").textContent = customer.selectedOptions[0].textContent.split(",")[0];
+  note("Ringing"); screens.forEach(s => s.hidden = false);
+  try {
+    await wait(1500);
+    const r = await post("/simulator/call", {customer: customer.value, answered});
+    note(r.outcome === "answered" ? "Connected" : "No answer");
+    if (r.outcome !== "answered") $("caption").textContent = 'The caller hears: "' + (r.script || greeting) + '"';
+    await wait(r.outcome === "answered" ? 1500 : 2600);
+    $("asking").hidden = r.outcome !== "asking";
+    if (r.outcome === "asking") {
+      ringing = r.call;
+      if (guided) await press("1");
+      else $("asking").closest("details").open = true;
+    } else if (r.outcome === "answered") special = "You answered, so no text is sent.";
+    else if (r.follow_up !== "Texted") special = r.follow_up + ".";
+  } finally { screens.forEach(s => s.hidden = true); }
+}
+async function press(digit) {
+  const r = await post("/simulator/press", {call: ringing, digit});
+  $("asking").hidden = true;
+  special = r.follow_up === "Texted" ? "" : r.follow_up + ".";
+}
+async function reset() { special = ""; customer.selectedIndex = 0; await post("/simulator/reset"); }
+
 function draw(side, list) {
   const key = JSON.stringify(list);
-  if (last[side] === key) return;
-  last[side] = key;
+  if (drawn[side] === key) return;
+  const before = drawn[side] ? JSON.parse(drawn[side]).length : list.length;
+  drawn[side] = key;
   const box = $("t-" + side);
-  box.replaceChildren(...list.map(m => {
+  box.replaceChildren(...list.map((m, i) => {
     const b = document.createElement("div"), s = document.createElement("small");
-    b.className = "bubble " + (m.mine ? "us" : "them") + (m.failed ? " failed" : "");
+    b.className = "bubble " + (m.mine ? "us" : "them") + (m.failed ? " failed" : "") + (i >= before ? " new" : "");
     b.textContent = m.body; s.textContent = m.failed ? "Not delivered: " + m.error : m.at; b.append(s); return b;
   }));
   box.scrollTop = box.scrollHeight;
 }
+function show() {
+  const at = STORY[state.step];
+  [...$("steps").children].forEach((li, i) => {
+    li.className = i < state.step ? "done" : i === state.step ? "now" : "";
+    if (i === state.step) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
+  });
+  document.querySelectorAll("[data-business]").forEach(e => e.textContent = state.business);
+  $("biz").textContent = state.business;
+  document.querySelectorAll(".clock").forEach(e => e.textContent = state.now);
+  if (busy) return;
+  const stuck = state.opted_out;
+  $("caption").textContent = stuck ? "This customer replied STOP, so they won't be texted again. Start over to continue." : special || at.say();
+  $("next").textContent = at.go;
+  $("next").disabled = stuck;
+}
 async function refresh() {
   const who = customer.value;
   const r = await fetch("/simulator/state?customer=" + encodeURIComponent(who), {headers: {accept: "application/json"}});
+  if (r.status === 401) { location.href = "/login"; return; }
   if (!r.ok || who !== customer.value) return;
-  const s = await r.json();
-  $("now").textContent = s.now;
-  for (const side of ["customer", "owner"]) draw(side, s.messages.filter(m => m.side === side));
+  state = await r.json();
+  for (const side of ["customer", "owner"]) draw(side, state.messages.filter(m => m.side === side));
+  show();
 }
-async function call(answered) {
-  const r = await post("/simulator/call", {customer: customer.value, answered});
-  $("asking").hidden = r.outcome !== "asking";
-  if (r.outcome === "asking") { ringing = r.call; say('The caller hears: "' + r.script + '"'); return; }
-  say(r.outcome === "answered" ? "The owner answered, so no text is sent." : "Missed call. " + r.follow_up + ".");
-  refresh();
+// Runs one action, then waits for the story to move on so the button can't get ahead of the phones.
+async function act(job, until) {
+  if (busy) return;
+  busy = true; $("next").disabled = true;
+  try {
+    const from = state.step;
+    await job();
+    for (let i = 0; i < 16; i++) { await refresh(); if (!until || state.step !== from) break; await wait(400); }
+  } catch (e) { special = "That didn't work. Please try again."; }
+  busy = false; $("next").disabled = false; show();
 }
-let ringing = "";
-async function press(digit) {
-  const r = await post("/simulator/press", {call: ringing, digit});
-  $("asking").hidden = true;
-  say("Missed call. " + r.follow_up + ".");
-  refresh();
-}
-$("press").onclick = () => press("1");
-$("hang").onclick = () => press("");
-$("miss").onclick = () => call("0");
-$("answer").onclick = () => call("1");
-$("skip").onclick = async () => { const r = await post("/simulator/skip"); say(r.skipped ? "Time moved ahead." : "Nothing is waiting. Book a visit first."); refresh(); };
-$("reset").onclick = async () => { if (!confirm("Erase all simulator calls, texts and visits?")) return; await post("/simulator/reset"); say("Cleared."); refresh(); };
-customer.onchange = refresh;
-document.querySelectorAll(".phone form").forEach(f => f.onsubmit = async e => {
+$("next").onclick = async () => {
+  special = "";
+  const look = [3, 4].includes(state.step) ? "p-owner" : "p-customer";
+  if (innerWidth <= 600) $(look).scrollIntoView({block: "start"});
+  await act(STORY[state.step].run, true);
+};
+$("reset").onclick = () => act(reset);
+$("miss").onclick = () => act(() => call("0"));
+$("answer").onclick = () => act(() => call("1"));
+$("press").onclick = () => act(() => press("1"));
+$("hang").onclick = () => act(() => press(""));
+$("skip").onclick = () => act(async () => { const r = await post("/simulator/skip"); special = r.skipped ? "" : "Nothing is waiting. Book a visit first."; });
+customer.onchange = () => { special = ""; refresh(); };
+document.querySelectorAll(".handset form").forEach(f => f.onsubmit = e => {
   e.preventDefault();
   const box = f.querySelector("input"), body = box.value.trim();
-  if (!body) return;
-  box.value = "";
-  await post("/simulator/text", {from: f.dataset.from, customer: customer.value, body});
-  refresh();
+  if (!body || busy) return;
+  box.value = ""; special = "";
+  act(() => text(f.dataset.from, body));
 });
-refresh(); setInterval(refresh, 1000);
+$("rename").onclick = () => { $("name-form").hidden = !$("name-form").hidden; $("name").select(); };
+$("name-form").onsubmit = e => {
+  e.preventDefault(); $("name-form").hidden = true;
+  act(async () => { await post("/simulator/business", {name: $("name").value}); await reset(); });
+};
+(async () => {
+  // A link such as /simulator?for=Cool Air HVAC opens the demo under that name.
+  const wanted = new URLSearchParams(location.search).get("for");
+  if (wanted && wanted !== {{ biz.name|tojson }}) { await act(async () => { await post("/simulator/business", {name: wanted}); await reset(); }); $("name").value = state.business; }
+  await refresh();
+  setInterval(() => { if (!busy) refresh().catch(() => {}); }, 1000);
+})();
 </script>
-{% endblock %}
+</body>
+</html>

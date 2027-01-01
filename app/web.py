@@ -31,6 +31,7 @@ ZONES = ["America/New_York", "America/Detroit", "America/Chicago", "America/Denv
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 SESSION_SECONDS = 14 * 86400
 DEMO_CUSTOMERS = {"+13055550123": "Cell phone", "+13055550177": "Another cell phone", "+13055550199": "Landline"}
+DEMO_NAME = "Joe's Plumbing"
 
 
 class Form(dict):
@@ -296,7 +297,7 @@ def create_app(settings: Settings, sender=None, run_worker: bool = True) -> Fast
             failures.append(systime.monotonic())
             return templates.TemplateResponse(request, "login.html", {"error": "Wrong password."}, status_code=401)
         stamp = str(int(systime.time()))
-        response = RedirectResponse("/", 303)
+        response = RedirectResponse("/simulator" if settings.simulator else "/", 303)
         response.set_cookie("session", f"{stamp}.{sign(stamp)}", max_age=SESSION_SECONDS, httponly=True,
                             samesite="lax", secure=settings.public_url.startswith("https://"))
         return response
@@ -513,12 +514,43 @@ def create_app(settings: Settings, sender=None, run_worker: bool = True) -> Fast
     def simulator_page(request: Request):
         with db.tx() as c:
             biz = one(c, "SELECT * FROM businesses ORDER BY id LIMIT 1")
-        return templates.TemplateResponse(request, "simulator.html", {"biz": biz, "customers": DEMO_CUSTOMERS})
+        return templates.TemplateResponse(request, "simulator.html", {
+            "biz": biz, "customers": DEMO_CUSTOMERS, "greeting": calls.TEXTING_NOW})
 
     def sim_customer(value):
         if value not in DEMO_CUSTOMERS:
             raise HTTPException(400, "Unknown demo customer")
         return value
+
+    def demo_progress(c, biz, customer):
+        """How far the demo story has got, read from what really happened, so typing freely never breaks it."""
+        contact = one(c, "SELECT * FROM contacts WHERE business_id = ? AND phone = ?", biz["id"], customer)
+        story = {"step": 0, "job": None, "opted_out": bool(contact and contact["opted_out"])}
+        if contact is None:
+            return story
+        visit = one(c, """SELECT * FROM appointments WHERE contact_id = ? AND status IN ('booked', 'done')
+                          ORDER BY id DESC LIMIT 1""", contact["id"])
+        if visit is None:
+            texted = one(c, "SELECT 1 FROM messages WHERE contact_id = ? AND kind IN ('missed_call', 'offer') "
+                            "AND status IN ('sent', 'delivered')", contact["id"])
+            return {**story, "step": 1 if texted else 0}
+        story["job"] = visit["id"]
+        if visit["status"] == "done":
+            sent = one(c, "SELECT 1 FROM messages WHERE contact_id = ? AND kind = 'review' "
+                          "AND status IN ('sent', 'delivered')", contact["id"])
+            return {**story, "step": 6 if sent else 5}
+        if one(c, "SELECT 1 FROM messages WHERE dedupe_key = ? AND status IN ('sent', 'delivered')",
+               f"jobcheck:{visit['id']}"):
+            return {**story, "step": 4}
+        return {**story, "step": 3 if visit["details"] else 2}
+
+    @app.post("/simulator/business", dependencies=[Depends(simulator_only)])
+    def simulator_business(form: Form = Depends(read_form)):
+        """Show the demo under a prospect's name."""
+        name = " ".join(form.get("name", "").split())[:60] or DEMO_NAME
+        with db.tx() as c:
+            c.execute("UPDATE businesses SET name = ? WHERE id = (SELECT MIN(id) FROM businesses)", (name,))
+        return {"business": name}
 
     @app.get("/simulator/state", dependencies=[Depends(simulator_only)])
     def simulator_state(customer: str):
@@ -529,7 +561,8 @@ def create_app(settings: Settings, sender=None, run_worker: bool = True) -> Fast
                               AND status NOT IN ('queued', 'sending', 'dropped')
                               ORDER BY COALESCE(claimed_at, created_at), id""",
                         biz["id"], customer, biz["owner_phone"])
-        return {"now": local(clock.iso(clock.now()), biz["timezone"]),
+            story = demo_progress(c, biz, customer)
+        return {"now": local(clock.iso(clock.now()), biz["timezone"]), "business": biz["name"], **story,
                 "messages": [{"id": r["id"], "side": "owner" if r["phone"] == biz["owner_phone"] else "customer",
                               "mine": r["direction"] == "in", "body": r["body"], "failed": r["status"] == "failed",
                               "error": r["error"], "at": local(r["claimed_at"] or r["created_at"], biz["timezone"])} for r in rows]}
@@ -670,5 +703,5 @@ def _seed_demo(db: Database) -> None:
             return
         c.execute("""INSERT INTO businesses (name, timezone, business_number, owner_phone, review_url)
                      VALUES ('Joe''s Plumbing', 'America/New_York', '+13055550100', '+13055550111',
-                             'https://g.page/r/DEMO-LINK/review')""")
+                             'https://g.page/r/your-business/review')""")
         set_slugs(c)

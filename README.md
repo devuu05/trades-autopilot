@@ -15,8 +15,9 @@ python -m venv .venv
 .venv\Scripts\python run.py
 ```
 
-Open http://localhost:8100/simulator. You see the customer's phone and the owner's phone. No real texts are sent.
-"Skip to what's next" jumps ahead in time, for example to the end of a visit.
+Open http://localhost:8100/simulator. It tells the story step by step on two phones, for presenting to clients. No real
+texts are sent. Add a prospect's name to the address to use it everywhere: `/simulator?for=Cool Air HVAC`. You can also type
+on either phone at any point.
 
 Run the tests with `.venv\Scripts\python runtests.py`.
 
