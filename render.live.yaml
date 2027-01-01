@@ -1,0 +1,36 @@
+# Connected to Twilio. Separate from the demo in render.yaml.
+# In Render: New > Blueprint > this repository, with Blueprint Path set to render.live.yaml.
+# Render asks for the two Twilio values. Paste them there, never into this file.
+#
+# The free plan is only for testing with Twilio's Virtual Phone: it sleeps and then loses its data.
+# Before a real client, change "plan" to starter and uncomment the disk and DATABASE_PATH.
+services:
+  - type: web
+    name: trades-autopilot-live
+    runtime: python
+    plan: free
+    region: virginia
+    buildCommand: pip install -r requirements.txt
+    startCommand: python run.py
+    healthCheckPath: /health
+    # disk:
+    #   name: data
+    #   mountPath: /var/data
+    #   sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: SMS_PROVIDER
+        value: twilio
+      - key: HOST
+        value: 0.0.0.0
+      # - key: DATABASE_PATH
+      #   value: /var/data/autopilot.db
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: SECRET_KEY
+        generateValue: true

@@ -24,6 +24,13 @@ Run the tests with `.venv\Scripts\python runtests.py`.
 
 `render.yaml` puts the simulator online on Render's free plan, behind a password. Render generates the password: open the service, then Environment, then `ADMIN_PASSWORD`. After 15 quiet minutes it sleeps, so open it a minute before showing it to someone. Demo data resets each time it sleeps. This setup is for demos only.
 
+## Real texts through Twilio
+
+`render.live.yaml` sets up a second service that uses Twilio. Before carrier approval, texts to US phones are blocked, but
+Twilio's **Virtual Phone** (Console > Messaging > Virtual Phone) works without registration. Text the Twilio number from it
+to play the customer: you get open times, can book, and get the review request. It can't make calls, so the missed call
+itself has to be tested with a real phone once the number is approved.
+
 ## What people can text
 
 | Customer | Result |
