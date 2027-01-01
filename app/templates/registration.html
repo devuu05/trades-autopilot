@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Registration{% endblock %}
+{% macro answer(id, label, text, note="") %}<div class="answer"><div class="actions"><h3>{{ label }}</h3><button type="button" class="plain" data-copy="{{ id }}">Copy</button></div>{% if note %}<p class="quiet">{{ note }}</p>{% endif %}<pre id="{{ id }}">{{ text }}</pre></div>{% endmacro %}
+{% block main %}
+<h1>Carrier registration</h1>
+<p>Paste these into Twilio's A2P 10DLC form for {{ biz.name }}. They are written from this business's settings and its real texts.</p>
+
+{% if missing or not_public %}
+<section class="error"><h2>Fix before you submit</h2><ul>
+{% if missing %}<li>Add these in <a href="/b/{{ biz.id }}/settings">Settings</a>: {{ missing|join(", ")|lower }}. The policy pages stay hidden until then.</li>{% endif %}
+{% if not_public %}<li>The policy links point to this computer. Put the app online first, or add pages on the client's website in Settings.</li>{% endif %}
+</ul></section>
+{% else %}<p class="note">These answers match the current settings. Open all three links from another device before you submit.</p>{% endif %}
+
+{% if biz.text_consent != "press_1" %}<section class="note"><p><strong>Twilio may refuse this.</strong> Callers are texted automatically, and the answers below say so. Twilio asks for people to agree before the first text. Wait for the lawyer's answer before you submit. If Twilio refuses, switch to asking callers to press 1, and the answers and public pages change with it.</p>
+<form method="post" action="/b/{{ biz.id }}/registration/press-1"><button class="plain">Switch to press 1</button></form></section>{% endif %}
+
+<h2>1. Brand: the client's business</h2>
+<dl><dt>Legal name</dt><dd>{{ biz.legal_name or "Missing" }}</dd><dt>Address</dt><dd>{{ biz.address or "Missing" }}</dd>
+<dt>Website</dt><dd>{{ biz.website or "Missing" }}</dd><dt>Email</dt><dd>{{ biz.contact_email or "Missing" }}</dd><dt>Phone</dt><dd>{{ biz.public_phone|phone if biz.public_phone else "Missing" }}</dd></dl>
+<p>The client also gives you, to type straight into Twilio:</p>
+<ul><li><strong>EIN</strong> and the exact legal name from the IRS letter (CP 575 or 147C). A mismatch fails the check, and a new EIN can take 30 to 90 days to show up.</li>
+<li><strong>Business type</strong>, such as LLC, corporation or partnership.</li>
+<li><strong>Authorized person:</strong> name, title, email and phone.</li></ul>
+<p>Has an EIN: register as <strong>Low-Volume Standard</strong>. No EIN at all: register as <strong>Sole Proprietor</strong>. That needs a US or Canadian address and a mobile number that can receive a code, and allows one number.</p>
+
+<h2>2. Campaign</h2>
+<dl><dt>Use case</dt><dd>Low Volume Mixed. For a sole proprietor: Sole Proprietor.</dd>
+<dt>Contains links</dt><dd>Yes, the Google review link</dd><dt>Contains phone numbers</dt><dd>Yes, in alerts to the owner</dd>
+<dt>Lending or age-restricted content</dt><dd>No</dd><dt>Opt-out and help replies</dt><dd>Keep Twilio's default STOP and HELP handling</dd></dl>
+{{ answer("description", "Campaign description", a.description) }}
+{{ answer("flow", "Message flow: how the texts start", a.flow) }}
+{{ answer("privacy", "Privacy policy link", a.privacy, "Best on the client's own website. Twilio asks for the terms to be on the same domain as the website.") }}
+{{ answer("terms", "Terms link", a.terms) }}
+{{ answer("consent", "Public page showing the exact wording", a.consent) }}
+
+<h2>3. Sample texts</h2>
+<p class="quiet">Parts that change are in [brackets].</p>
+{% for s in a.samples %}{{ answer("sample" ~ loop.index, loop.index ~ ". " ~ s.title, s.body) }}{% endfor %}
+<script>
+document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
+  const box = document.getElementById(b.dataset.copy);
+  try { await navigator.clipboard.writeText(box.textContent); b.textContent = "Copied"; setTimeout(() => b.textContent = "Copy", 1500); }
+  catch { getSelection().selectAllChildren(box); b.textContent = "Press Ctrl+C"; }
+});
+</script>
+{% endblock %}

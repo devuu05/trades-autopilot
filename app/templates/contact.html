@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ contact.name or contact.phone|phone }}{% endblock %}
+{% block main %}
+<h1>{{ contact.name or contact.phone|phone }}</h1>
+<p>{{ contact.phone|phone }}{% if contact.opted_out %} <strong class="error-text">Opted out of texts</strong>{% endif %}</p>
+<p class="quiet">{% if contact.consent_at %}Agreed to texts {{ contact.consent_at|local(biz.timezone) }}: {{ contact.consent_how }}{% else %}No recorded consent to texts{% endif %}</p>
+<form method="post" action="/b/{{ biz.id }}/contacts/{{ contact.id }}/name" class="inline">
+  <label>Name <input name="name" value="{{ contact.name }}" maxlength="60"></label><button class="plain">Save name</button>
+</form>
+<div class="columns">
+<section><h2>Texts</h2><div class="thread">{% for m in thread %}
+  <div class="bubble {{ 'them' if m.direction == 'in' else 'us' }}">{{ m.body }}<small>{{ (m.claimed_at or m.created_at)|local(biz.timezone) }}, {{ m.status }}{% if m.error %}: {{ m.error }}{% endif %}</small></div>
+{% else %}<p class="quiet">No texts yet.</p>{% endfor %}</div></section>
+<aside><h2>Visits</h2><ul class="rows">{% for v in visits %}<li>{{ v.label }}, {{ v.status|replace("_", " ") }}<br><span class="quiet">{{ v.details }}</span></li>{% else %}<li class="quiet">None</li>{% endfor %}</ul>
+<h2>Erase</h2><p class="quiet">Use this when a customer asks to have their data deleted.</p>
+<form method="post" action="/b/{{ biz.id }}/contacts/{{ contact.id }}/erase" onsubmit="return confirm('Erase this customer, their texts and their visits? This cannot be undone.')"><button class="plain">Erase this customer</button></form></aside>
+</div>
+{% endblock %}

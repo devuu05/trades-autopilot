@@ -1,0 +1,26 @@
+# Hosted demo on Render. Simulator only: no real calls or texts.
+# In Render: New > Blueprint > pick this repository.
+#
+# The free plan sleeps after 15 minutes without visitors, takes about a minute to wake, and starts
+# with fresh demo data each time. Real clients need a paid plan with a disk mounted for DATABASE_PATH.
+services:
+  - type: web
+    name: trades-autopilot-demo
+    runtime: python
+    plan: free
+    region: virginia
+    buildCommand: pip install -r requirements.txt
+    startCommand: python run.py
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: SMS_PROVIDER
+        value: simulator
+      - key: HOST
+        value: 0.0.0.0
+      # Render makes these up. Read or change the password under the service's Environment tab.
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: SECRET_KEY
+        generateValue: true

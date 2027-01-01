@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ self.heading() }} | {{ biz.name }}</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><main class="policy">
+<p class="quiet">{{ biz.name }}</p>
+<h1>{% block heading %}{% endblock %}</h1>
+<p class="quiet">In effect since {{ date }}</p>
+{% block body %}{% endblock %}
+<h2>Contact</h2>
+<p>{{ biz.legal_name }}{% if biz.legal_name != biz.name %}, doing business as {{ biz.name }}{% endif %}<br>{{ biz.address }}<br>
+<a href="tel:{{ biz.public_phone }}">{{ biz.public_phone|phone }}</a><br><a href="mailto:{{ biz.contact_email }}">{{ biz.contact_email }}</a><br>
+<a href="{{ biz.website }}">{{ biz.website }}</a></p>
+<p class="quiet"><a href="{{ links.privacy }}">Privacy policy</a> &nbsp; <a href="{{ links.terms }}">Texting terms</a> &nbsp; <a href="{{ links.consent }}">When we text you</a></p>
+</main></body></html>

@@ -1,0 +1,19 @@
+{% extends "public_base.html" %}
+{% block heading %}When we text you{% endblock %}
+{% block body %}
+<p>These are the exact words we use.</p>
+<h2>On the phone</h2>
+<p>If you call {{ biz.name }} and we can't answer, you hear this recorded message:</p>
+{% if biz.text_consent == "press_1" %}<blockquote>{{ call_script }}</blockquote>
+<p>We text you only if you press 1. If you don't, you get no text and we call you back instead.</p>
+{% else %}<blockquote>{{ automatic_script }}</blockquote>
+<p>We then text the number you called from, so you can book a visit. Reply STOP to that text and you won't get any more.</p>{% endif %}
+<h2>In person</h2>
+<p>After finishing a job, we ask:</p>
+<blockquote>{{ verbal_script }}</blockquote>
+<p>We enter your number only if you say yes.</p>
+<h2>By text</h2>
+<p>If you text us first, we reply to you.</p>
+<h2>Always</h2>
+<p>Agreeing to texts is not a condition of buying anything. Message frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help.</p>
+{% endblock %}

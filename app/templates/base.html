@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Trades Autopilot{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="/">{{ biz.name if biz else "Trades Autopilot" }}</a>
+  <nav>
+    {% if biz %}<a href="/b/{{ biz.id }}">Overview</a><a href="/b/{{ biz.id }}/settings">Settings</a><a href="/b/{{ biz.id }}/registration">Registration</a>{% endif %}
+    {% if simulator %}<a href="/simulator">Simulator</a>{% endif %}
+    <a href="/new">Add business</a>
+    {% if locked %}<form method="post" action="/logout"><button class="link">Sign out</button></form>{% endif %}
+  </nav>
+</header>
+<main>{% block main %}{% endblock %}</main>
+</body>
+</html>

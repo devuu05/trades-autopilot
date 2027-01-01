@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Simulator{% endblock %}
+{% block main %}
+<div class="simhead">
+  <div><h1>Simulator</h1><p class="quiet">Real booking and review logic, pretend phone network. No texts are sent.</p></div>
+  <div class="actions"><span id="now" class="clock"></span>
+  <button id="skip">Skip to what's next</button><button id="reset" class="plain">Start over</button></div>
+</div>
+<p id="status" class="note" role="status">Pick a customer and press "Call and get no answer".</p>
+<div class="phones">
+  <section class="phone" aria-label="Customer's phone">
+    <div class="top"><select id="customer" aria-label="Customer">{% for p, kind in customers.items() %}<option value="{{ p }}">{{ p|phone }}, {{ kind }}</option>{% endfor %}</select>
+      <div class="actions"><button id="miss">Call and get no answer</button><button id="answer" class="plain">Call, answered</button></div>
+      <div class="actions" id="asking" hidden><button id="press">Press 1</button><button id="hang" class="plain">Hang up</button></div></div>
+    <div class="thread" id="t-customer" aria-live="polite"></div>
+    <form data-from="customer"><input aria-label="Text as customer" placeholder="Reply as the customer" autocomplete="off"><button>Send</button></form>
+  </section>
+  <section class="phone" aria-label="Owner's phone">
+    <div class="top"><strong>{{ biz.name }}, owner's cell</strong><p class="quiet">Try LIST, DONE, BLOCK FRI, or DONE 305-555-0177 Dave</p></div>
+    <div class="thread" id="t-owner" aria-live="polite"></div>
+    <form data-from="owner"><input aria-label="Text as owner" placeholder="Reply as the owner" autocomplete="off"><button>Send</button></form>
+  </section>
+</div>
+<script>
+const $ = id => document.getElementById(id), customer = $("customer"), last = {};
+const say = text => { $("status").textContent = text; };
+async function post(url, data) {
+  const r = await fetch(url, {method: "POST", headers: {accept: "application/json"}, body: new URLSearchParams(data || {})});
+  if (!r.ok) { say("That didn't work. Try again."); throw new Error(r.status); }
+  return r.json();
+}
+function draw(side, list) {
+  const key = JSON.stringify(list);
+  if (last[side] === key) return;
+  last[side] = key;
+  const box = $("t-" + side);
+  box.replaceChildren(...list.map(m => {
+    const b = document.createElement("div"), s = document.createElement("small");
+    b.className = "bubble " + (m.mine ? "us" : "them") + (m.failed ? " failed" : "");
+    b.textContent = m.body; s.textContent = m.failed ? "Not delivered: " + m.error : m.at; b.append(s); return b;
+  }));
+  box.scrollTop = box.scrollHeight;
+}
+async function refresh() {
+  const who = customer.value;
+  const r = await fetch("/simulator/state?customer=" + encodeURIComponent(who), {headers: {accept: "application/json"}});
+  if (!r.ok || who !== customer.value) return;
+  const s = await r.json();
+  $("now").textContent = s.now;
+  for (const side of ["customer", "owner"]) draw(side, s.messages.filter(m => m.side === side));
+}
+async function call(answered) {
+  const r = await post("/simulator/call", {customer: customer.value, answered});
+  $("asking").hidden = r.outcome !== "asking";
+  if (r.outcome === "asking") { ringing = r.call; say('The caller hears: "' + r.script + '"'); return; }
+  say(r.outcome === "answered" ? "The owner answered, so no text is sent." : "Missed call. " + r.follow_up + ".");
+  refresh();
+}
+let ringing = "";
+async function press(digit) {
+  const r = await post("/simulator/press", {call: ringing, digit});
+  $("asking").hidden = true;
+  say("Missed call. " + r.follow_up + ".");
+  refresh();
+}
+$("press").onclick = () => press("1");
+$("hang").onclick = () => press("");
+$("miss").onclick = () => call("0");
+$("answer").onclick = () => call("1");
+$("skip").onclick = async () => { const r = await post("/simulator/skip"); say(r.skipped ? "Time moved ahead." : "Nothing is waiting. Book a visit first."); refresh(); };
+$("reset").onclick = async () => { if (!confirm("Erase all simulator calls, texts and visits?")) return; await post("/simulator/reset"); say("Cleared."); refresh(); };
+customer.onchange = refresh;
+document.querySelectorAll(".phone form").forEach(f => f.onsubmit = async e => {
+  e.preventDefault();
+  const box = f.querySelector("input"), body = box.value.trim();
+  if (!body) return;
+  box.value = "";
+  await post("/simulator/text", {from: f.dataset.from, customer: customer.value, body});
+  refresh();
+});
+refresh(); setInterval(refresh, 1000);
+</script>
+{% endblock %}

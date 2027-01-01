@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}{{ biz.name }}{% endblock %}
+{% block main %}
+{% if note %}<p class="note" role="status">{{ note }}</p>{% endif %}
+{% if not biz.active %}<p class="error">This business is paused. Calls are rejected and no texts go out.</p>{% endif %}
+{% if biz.owner_opted_out %}<p class="error">The owner's cell replied STOP, so they get no alerts. Ask them to text START to {{ biz.business_number|phone }}.</p>{% endif %}
+
+<section class="tally" aria-label="Last 30 days">
+  <div><b>{{ missed }}</b> missed calls</div><div><b>{{ texted }}</b> texted back</div>
+  <div><b>{{ booked }}</b> visits booked by text</div><div><b>{{ asked }}</b> review requests sent</div>
+  <p class="quiet">Last 30 days</p>
+</section>
+
+<div class="columns">
+<section>
+  <h2>Visits</h2>
+  {% for v in visits %}
+  <article class="visit {{ 'over' if v.over }}">
+    <p class="when">{{ v.label }} <span class="quiet">job {{ v.id }}</span></p>
+    <p><a href="/b/{{ biz.id }}/contacts/{{ v.contact_id }}">{{ v.name or v.phone|phone }}</a>{% if v.name %} {{ v.phone|phone }}{% endif %}</p>
+    <p class="quiet">{{ v.details or "No details yet" }}</p>
+    <div class="actions">
+      {% if v.over %}
+      <form method="post" action="/b/{{ biz.id }}/visits/{{ v.id }}/done"><button>Job done, ask for review</button></form>
+      <form method="post" action="/b/{{ biz.id }}/visits/{{ v.id }}/not-done"><button class="plain">Didn't happen</button></form>
+      {% else %}
+      <form method="post" action="/b/{{ biz.id }}/visits/{{ v.id }}/cancel" onsubmit="return confirm('Cancel this visit and text the customer?')"><button class="plain">Cancel visit</button></form>
+      {% endif %}
+    </div>
+  </article>
+  {% else %}<p class="quiet">No open visits. Bookings made by text show up here.</p>{% endfor %}
+
+  <h2>Recent calls</h2>
+  {% if recent_calls %}<table><tbody>{% for k in recent_calls %}
+    <tr><td>{% if k.contact_id %}<a href="/b/{{ biz.id }}/contacts/{{ k.contact_id }}">{{ k.name or k.phone|phone }}</a>{% else %}{{ k.phone|phone }}{% endif %}</td>
+    <td>{{ k.created_at|local(biz.timezone) }}</td><td>{{ k.outcome|capitalize }}</td><td class="quiet">{{ k.follow_up }}</td></tr>
+  {% endfor %}</tbody></table>{% else %}<p class="quiet">No calls yet.</p>{% endif %}
+</section>
+
+<aside>
+  <h2>Finished another job?</h2>
+  <form method="post" action="/b/{{ biz.id }}/walk-in" class="stack">
+    <label>Customer's cell <input name="phone" type="tel" required placeholder="305-555-0123"></label>
+    <label>First name <input name="name" maxlength="60"></label>
+    <label class="check"><input type="checkbox" required> They agreed to get a text</label>
+    <button>Ask for a review</button>
+  </form>
+
+  <h2>Keep time free</h2>
+  <form method="post" action="/b/{{ biz.id }}/blocks" class="stack">
+    <label>Date <input type="date" name="day" required></label>
+    <div class="pair"><label>From <input type="time" name="from"></label><label>To <input type="time" name="to"></label></div>
+    <p class="quiet">Leave both times empty to block the whole day.</p>
+    <button>Block time</button>
+  </form>
+  {% if blocks %}<ul class="rows">{% for b in blocks %}
+    <li>{{ b.starts_at|local(biz.timezone) }} to {{ b.ends_at|local(biz.timezone) }}
+    <form method="post" action="/b/{{ biz.id }}/blocks/{{ b.id }}/delete"><button class="link">Open again</button></form></li>
+  {% endfor %}</ul>{% endif %}
+
+  {% if trouble %}<h2>Texts that didn't go through</h2>
+  <ul class="rows">{% for m in trouble %}<li>{{ m.phone|phone }}, {{ m.created_at|local(biz.timezone) }}<br><span class="quiet">{{ m.error }}</span></li>{% endfor %}</ul>{% endif %}
+</aside>
+</div>
+{% endblock %}

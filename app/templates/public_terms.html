@@ -1,0 +1,18 @@
+{% extends "public_base.html" %}
+{% block heading %}Texting terms{% endblock %}
+{% block body %}
+<h2>The program</h2>
+<p><strong>{{ biz.name }} booking and review texts.</strong> We text customers to book, change and confirm visits and to ask once after a job for an honest Google review. We never offer anything in return for a review.</p>
+<h2>How it starts</h2>
+<p>Texts start {% if biz.text_consent == "press_1" %}when you press 1 after our phone message offers a text{% else %}when you call us and we can't answer: our phone message tells you a text is coming{% endif %}, when you say yes when we ask in person, or when you text us first. Getting texts is not a condition of buying anything. See <a href="{{ links.consent }}">when we text you</a>.</p>
+<h2>How often, and what it costs</h2>
+<p>Message frequency varies. Booking a visit usually takes 3 to 6 texts. We don't charge for texts, but <strong>message and data rates may apply</strong> under your phone plan.</p>
+<h2>How to stop</h2>
+<p>Reply <strong>STOP</strong> to any text. CANCEL, END, QUIT and UNSUBSCRIBE also work. You may get one last text confirming it. Reply START to get texts again. Opting out does not cancel a booked visit, except that replying CANCEL also cancels your next visit.</p>
+<h2>How to get help</h2>
+<p>Reply <strong>HELP</strong>, call <a href="tel:{{ biz.public_phone }}">{{ biz.public_phone|phone }}</a> or email <a href="mailto:{{ biz.contact_email }}">{{ biz.contact_email }}</a>.</p>
+<h2>Delivery</h2>
+<p>Texts can be delayed or not arrive, and wireless carriers are not responsible for that. In an emergency, call us or your local emergency number and don't rely on texting.</p>
+<h2>Privacy</h2>
+<p>Our <a href="{{ links.privacy }}">privacy policy</a> explains how we handle your information.</p>
+{% endblock %}

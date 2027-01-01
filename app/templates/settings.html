@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% macro field(key, text, type="text", hint="") %}<label>{{ text }} <input name="{{ key }}" type="{{ type }}" value="{{ values[key] }}" required>{% if hint %}<span class="quiet">{{ hint }}</span>{% endif %}</label>{% endmacro %}
+{% block main %}
+<h1>{{ "Settings" if biz else "Add a business" }}</h1>
+{% if errors %}<div class="error" role="alert">{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>{% endif %}
+<form method="post" class="stack wide">
+  <h2>Business</h2>
+  {{ field("name", "Business name", hint="Shown in every text") }}
+  {{ field("owner_phone", "Owner's cell", "tel", "Gets booking alerts and can text DONE, LIST and BLOCK") }}
+  {{ field("business_number", "Text number (Twilio)", "tel") }}
+  <label>Time zone <select name="timezone">{% for z in zones %}<option {{ "selected" if z == values.timezone }}>{{ z }}</option>{% endfor %}</select></label>
+  <h2>Calls</h2>
+  <label class="check"><input type="radio" name="call_mode" value="forwarded" {{ "checked" if values.call_mode == "forwarded" }}> Keep their current number. Their phone company forwards only unanswered calls to the text number.</label>
+  <label class="check"><input type="radio" name="call_mode" value="ring_first" {{ "checked" if values.call_mode == "ring_first" }}> Customers call the text number. It rings the owner's cell first, and they press 1 to answer.</label>
+  <h3>When a call is missed</h3>
+  <label class="check"><input type="radio" name="text_consent" value="automatic" {{ "checked" if values.text_consent == "automatic" }}> Text every caller straight away. Twilio asks for callers to agree first, so it may refuse the registration.</label>
+  <label class="check"><input type="radio" name="text_consent" value="press_1" {{ "checked" if values.text_consent == "press_1" }}> Ask the caller to press 1 to get a text. If they don't, the owner is told to call back.</label>
+  {{ field("ring_seconds", "Ring the cell for (seconds)", "number", "Only used when it rings the cell first. Twilio adds about 5 seconds.") }}
+  <h2>Booking</h2>
+  <fieldset><legend>Working days</legend>{% set chosen = values.work_days.split(",") %}{% for d in DAYS %}<label class="check"><input type="checkbox" name="day{{ loop.index0 }}" {{ "checked" if loop.index0|string in chosen }}> {{ d }}</label>{% endfor %}</fieldset>
+  <div class="pair">{{ field("day_start", "First hour (0-23)", "number") }}{{ field("day_end", "Last hour (1-24)", "number") }}</div>
+  <div class="pair">{{ field("slot_minutes", "Visit length (minutes)", "number") }}{{ field("notice_minutes", "Shortest notice (minutes)", "number") }}</div>
+  <h2>Reviews</h2>
+  {{ field("review_url", "Google review link", "url", "From the Google Business Profile: Ask for reviews") }}
+  {{ field("review_delay_minutes", "Wait after the job (minutes)", "number", "Texts only go out between 9 AM and 8 PM") }}
+  <h2>Registration details</h2>
+  <p class="quiet">Used on the privacy, terms and consent pages and in the registration answers. Never enter the tax ID here; it goes straight into Twilio.</p>
+  {% macro extra(key, text, type="text", hint="") %}<label>{{ text }} <input name="{{ key }}" type="{{ type }}" value="{{ values[key] }}">{% if hint %}<span class="quiet">{{ hint }}</span>{% endif %}</label>{% endmacro %}
+  {{ extra("legal_name", "Legal business name", hint="Exactly as on the IRS letter for their EIN") }}
+  {{ extra("address", "Business address") }}
+  {{ extra("public_phone", "Public phone number", "tel") }}
+  {{ extra("contact_email", "Contact email", "email") }}
+  {{ extra("website", "Website", "url") }}
+  {{ extra("privacy_url", "Privacy page on their website", "url", "Optional. Leave empty to use the page this app hosts") }}
+  {{ extra("terms_url", "Terms page on their website", "url", "Optional") }}
+  <label class="check"><input type="checkbox" name="active" {{ "checked" if values.active }}> Switched on</label>
+  <button>Save</button>
+</form>
+{% endblock %}
